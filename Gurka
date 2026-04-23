@@ -1,0 +1,331 @@
+#include <iostream>
+#include <cstdlib>
+#include <ctime>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <cctype>
+#include <iomanip> // Needed for the turn summary table
+
+using namespace std;
+
+vector<string> playerNames(3); // Allows this vector to be used in any function
+
+// Repeat Game Loop, asks user if they want to play again
+void loop(double& repeat) {
+    cout << "\nWould you like to try again?\n1. Try Again\n2. No Thanks\n";
+    while (!(cin >> repeat) || (repeat != 1 && repeat != 2)) {
+        // In case of User Error
+        cout << "Invalid input. Please enter 1 or 2: ";
+        cin.clear();
+        cin.ignore(10000, '\n');
+    }
+}
+
+class card {
+public:
+    string face;
+    string symbol;
+    string sprite;
+    void printCard() {
+        cout << sprite;
+        cout << face << " of " << symbol << endl;
+    }
+};
+
+// Global variables for game state
+vector<card> deck;
+vector<vector<card>> hands;
+int numPlayers = 3;
+int cardsPerHand = 6;
+int currentCardIndex = 0;
+vector<int> scores(3, 30);
+int startingPlayer = 0; // Tracks the winner who will go first next round
+
+// Sprite Generator: Standardizes all cards to a consistent width
+string generateSprite(string face, string symbol) {
+    string s = "";
+    s += tolower(symbol[0]);
+    string f;
+    
+    // Logic to handle "Ten" being two digits vs other single-digit/letter faces
+    if (face == "Ten") f = "10";
+    else f = face.substr(0, 1);
+
+    // Padding logic to keep borders straight regardless of face length
+    string middle = (face == "Ten") ? "|  " + f + "   |" : "|   " + f + "   |";
+    
+    return "|-------|\n| " + s + "   " + s + " |\n" + middle + "\n| " + s + "   " + s + " |\n|-------|\n";
+}
+
+// Assigns numerical values to cards for comparison logic
+int getValue(const card& c) {
+    if (c.face == "Two") return 2;
+    if (c.face == "Three") return 3;
+    if (c.face == "Four") return 4;
+    if (c.face == "Five") return 5;
+    if (c.face == "Six") return 6;
+    if (c.face == "Seven") return 7;
+    if (c.face == "Eight") return 8;
+    if (c.face == "Nine") return 9;
+    if (c.face == "Ten") return 10;
+    if (c.face == "Jack") return 11;
+    if (c.face == "Queen") return 12;
+    if (c.face == "King") return 13;
+    if (c.face == "Ace") return 14;
+    return 0;
+}
+
+// Program Start and UI: Displays rules and gets player name
+void iStart() {
+    int start;
+    cout << "GGGG U  U RRR   K  K   AA\n";
+    cout << "G    U  U R  R  K K   A  A\n";
+    cout << "G GG U  U RRR   Kk    A  A\n";
+    cout << "G  G U  U R R   k K   AAAA\n";
+    cout << "G  G U  U R  R  K  K  A  A\n";
+    cout << "GGGG UUUU R   R K   K A  A\n";
+
+    // In case of User Error
+    cout << "\nType 1 to start: ";
+    while (!(cin >> start) || start != 1) {
+        cout << "Invalid input. type 1: ";
+        cin.clear();
+        cin.ignore(10000, '\n');
+    }
+
+    // Displays Rules
+    cout << "\nRules:\n";
+    cout << "- 3 players\n";
+    cout << "- Each player starts with 30 points\n";
+    cout << "- Each round, everyone plays 1 card\n";
+    cout << "- You must play a card either greater than or equal to the previous card\n";
+    cout << "- If you can't, you play your lowest card instead\n";
+    cout << "- When all cards are expended the round ends\n";
+    cout << "- Take the card you played in the last round and subtract it from your points\n";
+    cout << "- First player to reach 0 loses\n";
+
+    cout << "\nAre you ready to continue?\ntype 1 to begin the game: ";
+    while (!(cin >> start) || start != 1) {
+        cout << "Invalid input. please type 1 to continue: ";
+        cin.clear();
+        cin.ignore(10000,'\n');
+    }
+
+    // Allows user to input preferred name
+    cin.ignore(10000,'\n');
+    cout << "Enter Username: ";
+    getline(cin, playerNames[0]);
+    
+    // AI names
+    playerNames[1] = "Amira Iverson";
+    playerNames[2] = "Andre Ingalez";
+}
+
+// Creates the full deck of 52 cards
+void makeDeck() {
+    deck.clear();
+    string faces[] = {"Ace","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Jack","Queen","King"};
+    string symbols[] = {"Spades","Hearts","Clubs","Diamonds"};
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 13; j++) {
+            card newCard;
+            newCard.face = faces[j];
+            newCard.symbol = symbols[i];
+            newCard.sprite = generateSprite(faces[j], symbols[i]);
+            deck.push_back(newCard);
+        }
+    }
+}
+
+// Shuffles the deck randomly
+void shuffleDeck() {
+    for (int i = 0; i < (int)deck.size(); i++) {
+        int m = rand() % deck.size();
+        swap(deck[i], deck[m]);
+    }
+}
+
+// Deals actual cards to players and displays Ai cards as hidden
+void makeHands() {
+    hands.clear();
+    hands.resize(numPlayers);
+    for (int p = 0; p < numPlayers; p++) {
+        cout << "Player " << (p + 1) << "'s Hand:\n";
+        for (int c = 0; c < cardsPerHand; c++) {
+            hands[p].push_back(deck[currentCardIndex]);
+            if (p == 0) deck[currentCardIndex].printCard();
+            else cout << "[Ai card]\n"; // Ai card is displayed while still keeping the value
+            currentCardIndex++;
+        }
+        cout << endl;
+    }
+}
+
+// Displays the cards remaining in your hand
+void showPlayerHand() {
+    cout << "\nYour remaining cards:\n";
+    for (int i = 0; i < (int)hands[0].size(); i++) {
+        cout << "[" << (i + 1) << "]\n";
+        hands[0][i].printCard();
+    }
+}
+
+// Logic for AI players to choose cards based on previous card played
+card playAI(vector<card>& hand, int lastValue) {
+    int bestIndex = -1;
+    int bestValue = 100;
+    int lowestIndex = 0;
+    int lowestValue = getValue(hand[0]);
+
+    for (int i = 0; i < (int)hand.size(); i++) {
+        int val = getValue(hand[i]);
+        // Track lowest card in case they can't beat the current card
+        if (val < lowestValue) {
+            lowestValue = val;
+            lowestIndex = i;
+        }
+        // AI tries to play the smallest card possible that still beats the lastValue
+        if (val >= lastValue && val < bestValue) {
+            bestValue = val;
+            bestIndex = i;
+        }
+    }
+
+    if (bestIndex == -1) {
+        card c = hand[lowestIndex];
+        hand.erase(hand.begin() + lowestIndex);
+        return c;
+    }
+    card c = hand[bestIndex];
+    hand.erase(hand.begin() + bestIndex);
+    return c;
+}
+
+// Allows user to play cards by typing Face and Suit
+card playerTurn(int lastValue) {
+    while (true) {
+        string faceInput, symbolInput;
+        cout << "\nYour turn\n";
+        cout << "Enter card face (Case Sensitive): ";
+        cin >> faceInput;
+        cout << "Enter suit (Case Sensitive): ";
+        cin >> symbolInput;
+
+        for (int i = 0; i < (int)hands[0].size(); i++) {
+            if (hands[0][i].face == faceInput && hands[0][i].symbol == symbolInput) {
+                card c = hands[0][i];
+                hands[0].erase(hands[0].begin() + i);
+                return c;
+            }
+        }
+        // In case of User error
+        cout << "Invalid input. Try again.\n";
+    }
+}
+
+// Displays Scoreboard for user and AI
+void showStatus() {
+    cout << "\n--- SCORE ---\n";
+    for (int i = 0; i < numPlayers; i++) {
+        cout << playerNames[i] << " Score: " << scores[i] << " | Cards: " << hands[i].size() << endl;
+    }
+}
+
+// Main logic for the gameplay turns
+void playRound() {
+    vector<int> lastPlayedValue(numPlayers, 0);
+    vector<string> lastPlayedNames(numPlayers);
+
+    // Loop until all cards in hand are played (6 cards per round)
+    while (!hands[0].empty()) {
+        int lastValue = 0;
+        
+        // Displays Turn Summary Header with corrected spacing
+        cout << "\n" << setfill('=') << setw(30) << "" << endl;
+        cout << setfill(' '); // Resets fill to prevent "Player======" bug
+        cout << left << setw(15) << "Player" << "Card Played" << endl;
+        cout << setfill('-') << setw(30) << "" << setfill(' ') << endl;
+
+        // Circular turn logic ensures winner of last turn goes next
+        for (int offset = 0; offset < numPlayers; offset++) {
+            int p = (startingPlayer + offset) % numPlayers;
+            card played;
+
+            if (p == 0) {
+                played = playerTurn(lastValue);
+            } else {
+                cout << "\nAI Player " << (p + 1) << " turn:\n";
+                played = playAI(hands[p], lastValue);
+            }
+
+            // Once card is selected, display its sprite
+            played.printCard();
+            lastValue = getValue(played);
+            lastPlayedValue[p] = lastValue;
+            lastPlayedNames[p] = played.face + " of " + played.symbol;
+
+            // Row for the turn summary table
+            cout << left << setw(15) << playerNames[p] << lastPlayedNames[p] << endl;
+        }
+
+        // Determine winner of this specific turn
+        int highestValue = 0;
+        int winningPlayer = -1;
+        for (int i = 0; i < numPlayers; i++) {
+            if (lastPlayedValue[i] > highestValue) {
+                highestValue = lastPlayedValue[i];
+                winningPlayer = i;
+            }
+        }
+
+        cout << "\n" << playerNames[winningPlayer] << " wins the turn!\n";
+        startingPlayer = winningPlayer; // WINNER GOES NEXT ROUND
+
+        if (!hands[0].empty()) showPlayerHand();
+    }
+
+    // Scoring: Subtract card value from points for everyone except the winner
+    for (int i = 0; i < numPlayers; i++) {
+        if (i == startingPlayer) continue; 
+        cout << playerNames[i] << " loses " << lastPlayedValue[i] << " points!\n";
+        scores[i] -= lastPlayedValue[i];
+    }
+}
+
+int main() {
+    double repeat;
+    srand(time(0)); // Seed for random card generation
+
+    // Replay game loop
+    do {
+        iStart();
+        scores.assign(3, 30);
+        startingPlayer = 0;
+        bool gameOver = false;
+
+        while (true) {
+            makeDeck();
+            shuffleDeck();
+            currentCardIndex = 0;
+            makeHands();
+            showStatus();
+            playRound();
+
+            // Check if anyone lost the game
+            for (int i = 0; i < numPlayers; i++) {
+                if (scores[i] <= 0) {
+                    cout << "\n" << playerNames[i] << " has lost the game!\n";
+                    gameOver = true;
+                    break;
+                }
+            }
+            if (gameOver) break;
+        }
+        loop(repeat); // Ask if they want to play again
+    } while (repeat == 1);
+
+    return 0;
+}
+
+
